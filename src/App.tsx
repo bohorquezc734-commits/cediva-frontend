@@ -1,4 +1,12 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import axios from 'axios';
 import './App.css';
 import toast, { Toaster } from 'react-hot-toast';
@@ -15,13 +23,6 @@ import {
 import { etiquetaRolUsuario, normalizarRolUsuario } from './types/cediva';
 import { Sidebar } from './components/Sidebar';
 import { LoginView } from './views/LoginView';
-import { InventarioView } from './views/InventarioView';
-import { ClientesView } from './views/ClientesView';
-import { DespachosView } from './views/DespachosView';
-import { HistorialView } from './views/HistorialView';
-import { VerificacionMuelleView } from './views/VerificacionMuelleView';
-import { TrazabilidadMuelleView } from './views/TrazabilidadMuelleView';
-import { UsuariosView } from './views/UsuariosView';
 import type {
   ClienteDto,
   DespachoHistorialDto,
@@ -36,6 +37,42 @@ import type {
 
 const STORAGE_TOKEN_KEY = 'cediva_token';
 const STORAGE_USER_KEY = 'cediva_usuario';
+
+const InventarioView = lazy(() =>
+  import('./views/InventarioView').then((module) => ({
+    default: module.InventarioView,
+  }))
+);
+const ClientesView = lazy(() =>
+  import('./views/ClientesView').then((module) => ({
+    default: module.ClientesView,
+  }))
+);
+const DespachosView = lazy(() =>
+  import('./views/DespachosView').then((module) => ({
+    default: module.DespachosView,
+  }))
+);
+const HistorialView = lazy(() =>
+  import('./views/HistorialView').then((module) => ({
+    default: module.HistorialView,
+  }))
+);
+const VerificacionMuelleView = lazy(() =>
+  import('./views/VerificacionMuelleView').then((module) => ({
+    default: module.VerificacionMuelleView,
+  }))
+);
+const TrazabilidadMuelleView = lazy(() =>
+  import('./views/TrazabilidadMuelleView').then((module) => ({
+    default: module.TrazabilidadMuelleView,
+  }))
+);
+const UsuariosView = lazy(() =>
+  import('./views/UsuariosView').then((module) => ({
+    default: module.UsuariosView,
+  }))
+);
 
 function construirRegistroHistorialMuelle(
   fac: OrdenFacturaMuelle,
@@ -95,6 +132,14 @@ function obtenerVistaInicial(usuario: UsuarioInfoDto | null): VistaActual {
 function obtenerNombreVisibleUsuario(usuario: UsuarioInfoDto | null): string {
   if (!usuario) return 'Usuario CEDIVA';
   return usuario.nombreCompleto?.trim() || usuario.email || etiquetaRolUsuario(usuario.rol);
+}
+
+function FallbackVistaCargando() {
+  return (
+    <div className="kpi-card" role="status" aria-live="polite">
+      Cargando vista...
+    </div>
+  );
 }
 
 function App() {
@@ -227,9 +272,16 @@ function App() {
   }, [usuario, cerrarSesion, sincronizarOrdenesMuelle, notificarErrorSincronizacion]);
 
   useEffect(() => {
-    if (usuario) {
-      void cargarDatos();
-    }
+    if (!usuario) return;
+
+    let activo = true;
+    void Promise.resolve().then(() => {
+      if (activo) return cargarDatos();
+    });
+
+    return () => {
+      activo = false;
+    };
   }, [usuario, cargarDatos]);
 
   // === SINCRONIZACIÓN AUTOMÁTICA ENTRE PC Y CELULAR CADA 5 SEGUNDOS ===
@@ -245,11 +297,18 @@ function App() {
 
   useEffect(() => {
     if (
-      usuario &&
-      (vistaActual === VISTAS_APP.MUELLE || vistaActual === VISTAS_APP.TRAZABILIDAD)
-    ) {
-      sincronizarEnSegundoPlano();
-    }
+      !usuario ||
+      (vistaActual !== VISTAS_APP.MUELLE && vistaActual !== VISTAS_APP.TRAZABILIDAD)
+    ) return;
+
+    let activo = true;
+    void Promise.resolve().then(() => {
+      if (activo) sincronizarEnSegundoPlano();
+    });
+
+    return () => {
+      activo = false;
+    };
   }, [usuario, vistaActual, sincronizarEnSegundoPlano]);
 
   const historialCombinado = useMemo(() => {
@@ -303,6 +362,7 @@ function App() {
       />
 
       <main className="main-content">
+        <Suspense fallback={<FallbackVistaCargando />}>
         {vistaActual === VISTAS_APP.MUELLE && (
           <VerificacionMuelleView
             productos={productos}
@@ -321,7 +381,10 @@ function App() {
         )}
         {vistaActual === VISTAS_APP.USUARIOS &&
           usuario.rol === ROLES_USUARIO.ADMINISTRADOR && (
-          <UsuariosView usuarioActualEmail={usuario.email} />
+          <UsuariosView
+            usuarioActualEmail={usuario.email}
+            usuarioActualRol={usuario.rol}
+          />
         )}
 
         {vistaActual === VISTAS_APP.TRAZABILIDAD && !esAuxiliarLogistico && (
@@ -365,6 +428,7 @@ function App() {
             productos={productos}
           />
         )}
+        </Suspense>
       </main>
     </div>
   );

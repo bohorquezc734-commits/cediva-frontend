@@ -2,14 +2,8 @@ import axios from 'axios';
 
 const STORAGE_TOKEN_KEY = 'cediva_token';
 
-// export const api = axios.create({
-//   baseURL: 'https://localhost:5001/api',
-//   headers: {
-//     'Content-Type': 'application/json',
-//   },
-// });
 export const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL?.trim() || '/api',
 });
 
 api.interceptors.request.use((config) => {

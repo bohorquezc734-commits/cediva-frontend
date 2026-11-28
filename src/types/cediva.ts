@@ -126,6 +126,17 @@ export interface OrdenFacturaMuelleApiDto {
   }[];
 }
 
+export interface EventoTrazabilidadDto {
+  readonly id: string;
+  readonly ordenFacturaMuelleId: string;
+  readonly tipoEvento: string;
+  readonly usuarioId?: string | null;
+  readonly usuarioNombre: string;
+  readonly usuarioRol?: string | null;
+  readonly fechaHora: string;
+  readonly detalle?: string | null;
+}
+
 export interface UsuarioInfoDto {
   id: string;
   nombreCompleto: string;

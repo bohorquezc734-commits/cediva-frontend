@@ -1,5 +1,13 @@
-import { useMemo, useState, type SyntheticEvent } from 'react';
-import { CheckCircle2, ClipboardCheck, Clock, Search, Truck, X } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState, type SyntheticEvent } from 'react';
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  History,
+  Search,
+  Truck,
+  X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, extraerMensajeError } from '../services/api';
 import {
@@ -11,6 +19,12 @@ import {
 import { CONFIGURACION_PAGINACION } from '../constants/operacion';
 import { PaginacionTabla } from '../components/PaginacionTabla';
 import type { OrdenFacturaMuelle } from '../types/cediva';
+
+const ModalTrazabilidadOrden = lazy(() =>
+  import('../components/muelle/ModalTrazabilidadOrden').then((module) => ({
+    default: module.ModalTrazabilidadOrden,
+  }))
+);
 
 interface TrazabilidadMuelleViewProps {
   readonly facturas: readonly OrdenFacturaMuelle[];
@@ -44,6 +58,8 @@ export function TrazabilidadMuelleView({
     CONFIGURACION_PAGINACION.TAMANO_PAGINA
   );
   const [facturaADespachar, setFacturaADespachar] = useState<OrdenFacturaMuelle | null>(null);
+  const [facturaATrazabilidad, setFacturaATrazabilidad] =
+    useState<OrdenFacturaMuelle | null>(null);
   const [despachando, setDespachando] = useState(false);
 
   const [transportadora, setTransportadora] = useState('');
@@ -527,41 +543,50 @@ export function TrazabilidadMuelleView({
                         )}
                       </td>
                       <td>
-                        {estaDespachada ? (
-                          <span
-                            style={{
-                              color: '#16a34a',
-                              fontWeight: 600,
-                              fontSize: '13px',
-                            }}
-                          >
-                            Completado
-                          </span>
-                        ) : estaAlistada ? (
-                          <span style={{ color: '#64748b', fontSize: '12px' }}>
-                            En espera de auditoría
-                          </span>
-                        ) : (
+                        <div className="trazabilidad-acciones">
+                          {estaDespachada ? (
+                            <span
+                              style={{
+                                color: '#16a34a',
+                                fontWeight: 600,
+                                fontSize: '13px',
+                              }}
+                            >
+                              Completado
+                            </span>
+                          ) : estaAlistada ? (
+                            <span style={{ color: '#64748b', fontSize: '12px' }}>
+                              En espera de auditoría
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => abrirModalDespacho(fac)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '7px 12px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: '#0284c7',
+                                color: '#ffffff',
+                                fontWeight: 600,
+                                fontSize: '12px',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Truck size={14} /> Despachar
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => abrirModalDespacho(fac)}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '7px 12px',
-                              borderRadius: '8px',
-                              border: 'none',
-                              background: '#0284c7',
-                              color: '#ffffff',
-                              fontWeight: 600,
-                              fontSize: '12px',
-                              cursor: 'pointer',
-                            }}
+                            className="btn-ver-bitacora"
+                            onClick={() => setFacturaATrazabilidad(fac)}
                           >
-                            <Truck size={14} /> Despachar
+                            <History size={14} /> Ver bitácora
                           </button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -579,6 +604,23 @@ export function TrazabilidadMuelleView({
           </>
         )}
       </div>
+
+      {facturaATrazabilidad && (
+        <Suspense
+          fallback={
+            <div className="modal-overlay">
+              <div className="modal-content modal-trazabilidad-loading">
+                Cargando bitácora...
+              </div>
+            </div>
+          }
+        >
+          <ModalTrazabilidadOrden
+            factura={facturaATrazabilidad}
+            onCerrar={() => setFacturaATrazabilidad(null)}
+          />
+        </Suspense>
+      )}
 
       {facturaADespachar && (
         <div className="modal-overlay">

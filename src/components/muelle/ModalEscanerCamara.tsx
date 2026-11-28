@@ -26,11 +26,7 @@ export function ModalEscanerCamara({
   }, []);
 
   useEffect(() => {
-    if (!abierto) {
-      limpiarCodigo();
-      setErrorCamara(null);
-      return;
-    }
+    if (!abierto) return;
 
     let cancelado = false;
     let controles: { stop: () => void } | null = null;
@@ -74,7 +70,7 @@ export function ModalEscanerCamara({
       cancelado = true;
       controles?.stop();
     };
-  }, [abierto, limpiarCodigo]);
+  }, [abierto]);
 
   if (!abierto) return null;
 
