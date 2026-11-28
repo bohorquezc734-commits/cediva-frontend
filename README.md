@@ -85,7 +85,8 @@ El flujo principal de operación logística:
 
 ## 📝 Observaciones Técnicas y Deuda Técnica (Roadmap)
 
-*   **Refactorización de API:** Actualmente, la mayoría de los servicios usan el cliente `api` de `src/services/api.ts` (que inyecta el JWT automáticamente), pero clientes y despachos usan Axios directo. *TODO: Migrar todas las llamadas al cliente compartido.*
+*   **API:** El cliente compartido `api` de `src/services/api.ts` toma la URL base de `VITE_API_URL`. Si no se define, usa `/api`; en desarrollo, Vite redirige esa ruta a `https://localhost:5001`. Configura `VITE_API_URL` en el entorno de despliegue para apuntar a la API correspondiente.
+*   **Refactorización de API:** Algunas vistas aún conservan llamadas Axios directas y deben migrarse al cliente compartido para centralizar autenticación y errores.
 *   **Enrutamiento:** Falta implementar React Router para tener URLs reales y proteger rutas de forma persistente.
 *   **Seguridad:** Para producción, es recomendable implementar Refresh Tokens y manejar mejor la expiración de la sesión.
 *   **Backend:** El sistema depende de la API .NET corriendo en `https://localhost:5001`.

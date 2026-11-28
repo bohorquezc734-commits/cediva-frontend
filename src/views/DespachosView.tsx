@@ -1,8 +1,8 @@
 import { useState, type SubmitEvent } from 'react';
-import axios from 'axios';
 import { Truck, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Select from 'react-select';
+import { api, extraerMensajeError } from '../services/api';
 import type { ClienteDto, ItemCarrito, Producto } from '../types/cediva';
 
 interface DespachosViewProps {
@@ -10,8 +10,6 @@ interface DespachosViewProps {
   readonly clientes: readonly ClienteDto[];
   readonly onRecargarDatos: () => Promise<void>;
 }
-
-const API_URL = 'https://localhost:5001/api';
 
 export function DespachosView({ productos, clientes, onRecargarDatos }: DespachosViewProps) {
   const [clienteSeleccionadoId, setClienteSeleccionadoId] = useState('');
@@ -67,7 +65,7 @@ export function DespachosView({ productos, clientes, onRecargarDatos }: Despacho
       })),
     };
 
-    const req = axios.post(`${API_URL}/DespachoControlador`, payload).then((res) => {
+    const req = api.post('/DespachoControlador', payload).then((res) => {
       setClienteSeleccionadoId('');
       setCarritoDespacho([]);
       void onRecargarDatos();
@@ -77,7 +75,7 @@ export function DespachosView({ productos, clientes, onRecargarDatos }: Despacho
     void toast.promise(req, {
       loading: 'Procesando despacho...',
       success: '¡Despacho generado y stock descontado!',
-      error: (err) => err.response?.data?.detail || 'Error al procesar el despacho',
+      error: (err) => extraerMensajeError(err, 'Error al procesar el despacho'),
     });
   };
 

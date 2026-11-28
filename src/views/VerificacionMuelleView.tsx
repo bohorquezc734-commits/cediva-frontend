@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, Plus, RotateCcw } from 'lucide-react';
 import { ESTADOS_MUELLE, SECCIONES_MUELLE, type SeccionMuelle } from '../constants/muelle';
 import { ROLES_USUARIO } from '../constants/roles';
@@ -10,9 +10,14 @@ import { ChecklistMuelleTable } from '../components/muelle/ChecklistMuelleTable'
 import { BitacoraIncidenciasMuelle } from '../components/muelle/BitacoraIncidenciasMuelle';
 import { BotonCamaraMuelle } from '../components/muelle/BotonCamaraMuelle';
 import { ModalNuevaFacturaMuelle } from '../components/muelle/ModalNuevaFacturaMuelle';
-import { ModalEscanerCamara } from '../components/muelle/ModalEscanerCamara';
 import { PanelAlistamientoMuelle } from '../components/muelle/PanelAlistamientoMuelle';
 import type { OrdenFacturaMuelle, Producto, RolUsuario } from '../types/cediva';
+
+const ModalEscanerCamara = lazy(() =>
+  import('../components/muelle/ModalEscanerCamara').then((module) => ({
+    default: module.ModalEscanerCamara,
+  }))
+);
 
 interface VerificacionMuelleViewProps {
   readonly productos: readonly Producto[];
@@ -162,7 +167,7 @@ export function VerificacionMuelleView({
   usuarioRol,
 }: VerificacionMuelleViewProps) {
   const [modalAbierto, setModalAbierto] = useState(false);
-  const [camaraAbierta, setCamaraAbierta] = useState(false);
+  const [camaraFacturaId, setCamaraFacturaId] = useState<string | null>(null);
   const [camaraAlistamientoAbierta, setCamaraAlistamientoAbierta] = useState(false);
   const [autoCamara, setAutoCamara] = useState(false);
   const [seccionActiva, setSeccionActiva] = useState<SeccionMuelle>(() =>
@@ -193,6 +198,13 @@ export function VerificacionMuelleView({
       ? muelle.facturaActiva
       : muelle.facturasPendientes[0];
 
+  const facturaCompleta =
+    muelle.resumenFactura.todasCompletas && muelle.resumenFactura.totalPedido > 0;
+  const camaraMuelleAbierta = Boolean(
+    facturaPendienteActiva &&
+      camaraFacturaId === facturaPendienteActiva.id &&
+      !facturaCompleta
+  );
   const estaBloqueada = !facturaPendienteActiva;
   const puedeGestionarFacturas =
     usuarioRol === ROLES_USUARIO.ADMINISTRADOR ||
@@ -204,25 +216,11 @@ export function VerificacionMuelleView({
   const colorFaltantes =
     muelle.resumenFactura.faltantes === 0 ? '#16a34a' : '#d97706';
 
-  useEffect(() => {
-    if (!camaraAbierta) return;
-    const facturaCompleta =
-      muelle.resumenFactura.todasCompletas && muelle.resumenFactura.totalPedido > 0;
-    if (!facturaPendienteActiva || facturaCompleta) {
-      setCamaraAbierta(false);
-    }
-  }, [
-    camaraAbierta,
-    facturaPendienteActiva,
-    muelle.resumenFactura.todasCompletas,
-    muelle.resumenFactura.totalPedido,
-  ]);
-
   const handleSeleccionarFactura = (id: string) => {
     muelle.setFacturaSeleccionadaId(id);
     muelle.setUltimaAlertaTrocado(null);
     if (puedeUsarCamaraRf && autoCamara) {
-      setCamaraAbierta(true);
+      setCamaraFacturaId(id);
     }
   };
 
@@ -282,7 +280,7 @@ export function VerificacionMuelleView({
           type="button"
           className={seccionActiva === SECCIONES_MUELLE.ALISTAMIENTO ? 'btn-primary' : ''}
           onClick={() => {
-            setCamaraAbierta(false);
+            setCamaraFacturaId(null);
             setSeccionActiva(SECCIONES_MUELLE.ALISTAMIENTO);
           }}
         >
@@ -379,7 +377,7 @@ export function VerificacionMuelleView({
                 autoCamara={autoCamara}
                 onAbrirCamara={() => {
                   muelle.setUltimaAlertaTrocado(null);
-                  setCamaraAbierta(true);
+                  setCamaraFacturaId(facturaPendienteActiva?.id ?? null);
                 }}
                 onToggleAutoCamara={setAutoCamara}
               />
@@ -398,26 +396,30 @@ export function VerificacionMuelleView({
 
       <BitacoraIncidenciasMuelle incidencias={muelle.incidencias} />
 
-      {puedeUsarCamaraRf && (
-        <ModalEscanerCamara
-          abierto={camaraAbierta}
-          onCerrar={() => setCamaraAbierta(false)}
-          onPistolearCodigo={(codigo) => {
-          muelle.procesarPistoleo(codigo);
-          }}
-        />
+      {puedeUsarCamaraRf && camaraMuelleAbierta && (
+        <Suspense fallback={<span role="status">Preparando cámara...</span>}>
+          <ModalEscanerCamara
+            abierto={camaraMuelleAbierta}
+            onCerrar={() => setCamaraFacturaId(null)}
+            onPistolearCodigo={(codigo) => {
+              muelle.procesarPistoleo(codigo);
+            }}
+          />
+        </Suspense>
       )}
       </>
       )}
 
-      <ModalEscanerCamara
-        abierto={
-          camaraAlistamientoAbierta &&
-          seccionActiva === SECCIONES_MUELLE.ALISTAMIENTO
-        }
-        onCerrar={() => setCamaraAlistamientoAbierta(false)}
-        onPistolearCodigo={alistamiento.procesarCodigo}
-      />
+      {camaraAlistamientoAbierta &&
+        seccionActiva === SECCIONES_MUELLE.ALISTAMIENTO && (
+          <Suspense fallback={<span role="status">Preparando cámara...</span>}>
+            <ModalEscanerCamara
+              abierto
+              onCerrar={() => setCamaraAlistamientoAbierta(false)}
+              onPistolearCodigo={alistamiento.procesarCodigo}
+            />
+          </Suspense>
+        )}
 
       {puedeGestionarFacturas && modalAbierto && (
         <ModalNuevaFacturaMuelle

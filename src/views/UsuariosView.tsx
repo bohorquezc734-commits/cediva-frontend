@@ -8,6 +8,7 @@ import {
   Shield,
   User,
   UserPlus,
+  Trash2,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -29,7 +30,8 @@ import {
 } from '../types/cediva';
 
 interface UsuariosViewProps {
-  readonly usuarioActualEmail?: string;
+  readonly usuarioActualEmail: string;
+  readonly usuarioActualRol: RolUsuario;
 }
 
 const OPCIONES_ROL: readonly { readonly valor: IdRolUsuario; readonly etiqueta: string }[] = [
@@ -278,9 +280,10 @@ function ModalRegistrarUsuario({
   );
 }
 
-export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
+export function UsuariosView({ usuarioActualEmail, usuarioActualRol }: UsuariosViewProps) {
   const [usuarios, setUsuarios] = useState<UsuarioListadoDto[]>([]);
-  const [cargando, setCargando] = useState(false);
+  const [cargando, setCargando] = useState(true);
+  const [usuarioEliminandoId, setUsuarioEliminandoId] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [paginaActual, setPaginaActual] = useState<number>(
     CONFIGURACION_PAGINACION.PAGINA_INICIAL
@@ -289,33 +292,57 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
     CONFIGURACION_PAGINACION.TAMANO_PAGINA
   );
   const [modalAbierto, setModalAbierto] = useState(false);
+  const puedeAdministrarUsuarios = usuarioActualRol === ROLES_USUARIO.ADMINISTRADOR;
+
+  const obtenerUsuarios = useCallback(async () => {
+    const { data } = await api.get<UsuarioListadoApiDto[]>('/AuthControlador/usuarios');
+    return data.map((usuario): UsuarioListadoDto => ({
+      ...usuario,
+      rol: normalizarRolUsuario(usuario.rol),
+    }));
+  }, []);
 
   const cargarUsuarios = useCallback(async () => {
     try {
       setCargando(true);
-      const { data } = await api.get<UsuarioListadoApiDto[]>('/AuthControlador/usuarios');
-      setUsuarios(data.map((usuario): UsuarioListadoDto => ({
-        ...usuario,
-        rol: normalizarRolUsuario(usuario.rol),
-      })));
+      setUsuarios(await obtenerUsuarios());
     } catch (err) {
       toast.error(extraerMensajeError(err, 'No se pudo cargar el listado de usuarios.'));
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [obtenerUsuarios]);
 
   useEffect(() => {
-    void cargarUsuarios();
-  }, [cargarUsuarios]);
+    let activo = true;
+    void obtenerUsuarios()
+      .then((usuariosCargados) => {
+        if (activo) setUsuarios(usuariosCargados);
+      })
+      .catch((err: unknown) => {
+        if (activo) {
+          toast.error(extraerMensajeError(err, 'No se pudo cargar el listado de usuarios.'));
+        }
+      })
+      .finally(() => {
+        if (activo) setCargando(false);
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [obtenerUsuarios]);
 
   const resumen = useMemo(() => {
+    let total = 0;
     let administradores = 0;
     let supervisores = 0;
     let auditores = 0;
     let auxiliares = 0;
 
     for (const u of usuarios) {
+      if (!(u.estaActivo ?? true)) continue;
+      total += 1;
       const rol = u.rol;
       if (rol === ROLES_USUARIO.ADMINISTRADOR) administradores += 1;
       else if (rol === ROLES_USUARIO.SUPERVISOR) supervisores += 1;
@@ -323,8 +350,17 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
       else auditores += 1;
     }
 
-    return { total: usuarios.length, administradores, supervisores, auditores, auxiliares };
+    return { total, administradores, supervisores, auditores, auxiliares };
   }, [usuarios]);
+  const administradoresActivos = useMemo(
+    () =>
+      usuarios.filter(
+        (usuario) =>
+          usuario.rol === ROLES_USUARIO.ADMINISTRADOR &&
+          (usuario.estaActivo ?? true)
+      ).length,
+    [usuarios]
+  );
 
   const usuariosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -361,6 +397,46 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
     setPaginaActual(CONFIGURACION_PAGINACION.PAGINA_INICIAL);
   };
 
+  const desactivarUsuario = async (usuario: UsuarioListadoDto) => {
+    const esSesionActual =
+      usuario.email.toLowerCase() === usuarioActualEmail.toLowerCase();
+    const estaActivo = usuario.estaActivo ?? true;
+    const esUltimoAdministradorActivo =
+      usuario.rol === ROLES_USUARIO.ADMINISTRADOR &&
+      estaActivo &&
+      administradoresActivos <= 1;
+
+    if (
+      !puedeAdministrarUsuarios ||
+      esSesionActual ||
+      !estaActivo ||
+      esUltimoAdministradorActivo ||
+      usuarioEliminandoId !== null
+    ) {
+      return;
+    }
+
+    const confirmado = window.confirm(
+      `¿Desactivar a ${usuario.nombreCompleto} (${usuario.email})? Su acceso se desactivará y se conservará su historial.`
+    );
+    if (!confirmado) return;
+
+    try {
+      setUsuarioEliminandoId(usuario.id);
+      await api.delete(`/AuthControlador/usuarios/${encodeURIComponent(usuario.id)}`);
+      setUsuarios((actuales) =>
+        actuales.map((actual) =>
+          actual.id === usuario.id ? { ...actual, estaActivo: false } : actual
+        )
+      );
+      toast.success(`${usuario.nombreCompleto} fue desactivado; su historial se conserva.`);
+    } catch (err) {
+      toast.error(extraerMensajeError(err, 'No se pudo desactivar el usuario.'));
+    } finally {
+      setUsuarioEliminandoId(null);
+    }
+  };
+
   return (
     <>
       <div className="header-action">
@@ -385,23 +461,23 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
 
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-title">Total Personal</div>
+          <div className="kpi-title">Personal Activo</div>
           <div className="kpi-value">{resumen.total}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-title">Auditores Bodega</div>
+          <div className="kpi-title">Auditores Activos</div>
           <div className="kpi-value" style={{ color: '#16a34a' }}>
             {resumen.auditores}
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-title">Auxiliares Logísticos</div>
+          <div className="kpi-title">Auxiliares Activos</div>
           <div className="kpi-value" style={{ color: '#c2410c' }}>
             {resumen.auxiliares}
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-title">Supervisores / Admins</div>
+          <div className="kpi-title">Supervisores / Admins Activos</div>
           <div className="kpi-value" style={{ color: '#0284c7' }}>
             {resumen.supervisores + resumen.administradores}
           </div>
@@ -427,12 +503,13 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
               <th>Correo Electrónico</th>
               <th>Rol</th>
               <th>Estado</th>
+              {puedeAdministrarUsuarios && <th>ACCIONES</th>}
             </tr>
           </thead>
           <tbody>
             {cargando && usuarios.length === 0 && (
               <tr>
-                <td colSpan={4} style={{ textAlign: 'center', color: '#64748b', padding: '24px' }}>
+                <td colSpan={puedeAdministrarUsuarios ? 5 : 4} style={{ textAlign: 'center', color: '#64748b', padding: '24px' }}>
                   Cargando personal de bodega...
                 </td>
               </tr>
@@ -440,7 +517,7 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
 
             {!cargando && usuariosPaginados.length === 0 && (
               <tr>
-                <td colSpan={4} style={{ textAlign: 'center', color: '#64748b', padding: '24px' }}>
+                <td colSpan={puedeAdministrarUsuarios ? 5 : 4} style={{ textAlign: 'center', color: '#64748b', padding: '24px' }}>
                   No se encontraron usuarios con ese criterio.
                 </td>
               </tr>
@@ -449,9 +526,24 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
             {usuariosPaginados.map((u) => {
               const badge = obtenerEstiloRol(u.rol);
               const esSesionActual =
-                Boolean(usuarioActualEmail) &&
-                u.email.toLowerCase() === usuarioActualEmail?.toLowerCase();
+                u.email.toLowerCase() === usuarioActualEmail.toLowerCase();
               const activo = u.estaActivo ?? true;
+              const esUltimoAdministradorActivo =
+                u.rol === ROLES_USUARIO.ADMINISTRADOR &&
+                activo &&
+                administradoresActivos <= 1;
+              const accionDeshabilitada =
+                esSesionActual ||
+                !activo ||
+                esUltimoAdministradorActivo ||
+                usuarioEliminandoId !== null;
+              const motivoDeshabilitacion = esSesionActual
+                ? 'No puedes desactivar tu propia cuenta.'
+                : !activo
+                  ? 'Este usuario ya está inactivo.'
+                  : esUltimoAdministradorActivo
+                    ? 'No puedes desactivar al último administrador activo.'
+                    : 'Desactivar usuario';
 
               return (
                 <tr key={u.id}>
@@ -504,6 +596,31 @@ export function UsuariosView({ usuarioActualEmail }: UsuariosViewProps) {
                       {activo ? 'Activo' : 'Inactivo'}
                     </span>
                   </td>
+                  {puedeAdministrarUsuarios && (
+                    <td>
+                      <button
+                        type="button"
+                        aria-label={`Desactivar usuario ${u.nombreCompleto}`}
+                        title={motivoDeshabilitacion}
+                        disabled={accionDeshabilitada}
+                        onClick={() => void desactivarUsuario(u)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: '34px',
+                          height: '34px',
+                          border: '1px solid #fecaca',
+                          borderRadius: '8px',
+                          background: accionDeshabilitada ? '#f8fafc' : '#fff1f2',
+                          color: accionDeshabilitada ? '#94a3b8' : '#b91c1c',
+                          cursor: accionDeshabilitada ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               );
             })}

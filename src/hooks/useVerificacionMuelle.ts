@@ -67,9 +67,14 @@ export function useVerificacionMuelle({
     [facturas]
   );
 
-  const [facturaSeleccionadaId, setFacturaSeleccionadaId] = useState<string>(
+  const [facturaSeleccionadaIdGuardada, setFacturaSeleccionadaId] = useState<string>(
     () => facturasPendientes[0]?.id ?? ''
   );
+  const facturaSeleccionadaId = facturasPendientes.some(
+    (factura) => factura.id === facturaSeleccionadaIdGuardada
+  )
+    ? facturaSeleccionadaIdGuardada
+    : facturasPendientes[0]?.id ?? '';
   const [codigoEscaneado, setCodigoEscaneado] = useState('');
   const [ultimaAlertaTrocado, setUltimaAlertaTrocado] = useState<string | null>(null);
   const [incidencias, setIncidencias] = useState<IncidenciaMuelle[]>([]);
@@ -79,15 +84,6 @@ export function useVerificacionMuelle({
   const ultimoPistoleoRef = useRef<number>(
     INTERVALOS_OPERACION_MS.TIEMPO_INICIAL_PISTOLEO
   );
-
-  useEffect(() => {
-    const actualEsPendiente = facturasPendientes.some(
-      (f) => f.id === facturaSeleccionadaId
-    );
-    if (!actualEsPendiente) {
-      setFacturaSeleccionadaId(facturasPendientes[0]?.id ?? '');
-    }
-  }, [facturasPendientes, facturaSeleccionadaId]);
 
   const facturaActiva = useMemo(
     () =>

@@ -7,8 +7,62 @@ export const ESTADOS_MUELLE = {
   DESPACHADA: 'despachada',
 } as const;
 
+export const TIPOS_EVENTO_TRAZABILIDAD_MUELLE = {
+  POR_ALISTAR: 'por_alistar',
+  ALISTADA: 'alistada',
+  AUDITADA: 'auditada',
+  DESPACHADA: 'despachada',
+} as const;
+
 export type EstadoFacturaMuelle =
   typeof ESTADOS_MUELLE[keyof typeof ESTADOS_MUELLE];
+
+export const ETIQUETAS_ESTADO_MUELLE: Readonly<Record<EstadoFacturaMuelle, string>> = {
+  [ESTADOS_MUELLE.POR_ALISTAR]: 'Por alistar',
+  [ESTADOS_MUELLE.ALISTADA]: 'Alistada',
+  [ESTADOS_MUELLE.AUDITADA_LISTA_DESPACHO]: 'Auditada',
+  [ESTADOS_MUELLE.DESPACHADA]: 'Despachada',
+};
+
+export const CONFIGURACION_EVENTOS_TRAZABILIDAD_MUELLE: Readonly<
+  Record<string, {
+    readonly etiqueta: string;
+    readonly color: string;
+    readonly fondo: string;
+    readonly icono: 'ClipboardList' | 'PackageCheck' | 'ClipboardCheck' | 'Truck';
+  }>
+> = {
+  [TIPOS_EVENTO_TRAZABILIDAD_MUELLE.POR_ALISTAR]: {
+    etiqueta: 'Por alistar / Creación',
+    color: '#1d4ed8',
+    fondo: '#dbeafe',
+    icono: 'ClipboardList',
+  },
+  [TIPOS_EVENTO_TRAZABILIDAD_MUELLE.ALISTADA]: {
+    etiqueta: 'Alistada (Picking)',
+    color: '#0369a1',
+    fondo: '#e0f2fe',
+    icono: 'PackageCheck',
+  },
+  [TIPOS_EVENTO_TRAZABILIDAD_MUELLE.AUDITADA]: {
+    etiqueta: 'Auditada en Muelle',
+    color: '#a16207',
+    fondo: '#fef3c7',
+    icono: 'ClipboardCheck',
+  },
+  [TIPOS_EVENTO_TRAZABILIDAD_MUELLE.DESPACHADA]: {
+    etiqueta: 'Despachada',
+    color: '#15803d',
+    fondo: '#dcfce7',
+    icono: 'Truck',
+  },
+};
+
+export const CONFIGURACION_EVENTO_TRAZABILIDAD_DESCONOCIDO = {
+  color: '#475569',
+  fondo: '#f1f5f9',
+  icono: 'ClipboardList' as const,
+};
 
 export const ORDEN_ESTADOS_MUELLE = [
   ESTADOS_MUELLE.POR_ALISTAR,
